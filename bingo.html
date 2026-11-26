@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>年末ビンゴ</title>
+<style>
+  :root { --red: #e60012; --line: #e3e3e3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: #111;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
+    -webkit-tap-highlight-color: transparent; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; }
+  h1 { font-size: 22px; margin: 6px 0 4px; text-align: center; }
+  .sub { text-align: center; color: #777; font-size: 12px; margin: 0 0 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; margin: 8px 0; }
+  select, input, button { font: inherit; font-size: 15px; padding: 6px 10px; border: 1px solid #ccc; border-radius: 8px; background: #fafafa; }
+  input { width: 9em; }
+  #status { text-align: center; font-size: 26px; font-weight: 800; min-height: 1.4em; margin: 6px 0; }
+  #status.bingo { color: var(--red); }
+  #card { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .cell { aspect-ratio: 1; border: 2px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 3px; font-weight: 700; line-height: 1.15; word-break: break-all; cursor: pointer; user-select: none; position: relative; }
+  .cell.on { background: var(--red); border-color: var(--red); color: #fff; }
+  .cell.free { background: #fff6d6; border-color: #f0d36b; }
+  .cell.win { box-shadow: 0 0 0 3px #ffd400 inset; }
+  .who { text-align: center; font-size: 18px; font-weight: 700; min-height: 1.3em; }
+  .note { color: #777; font-size: 12px; text-align: center; margin-top: 10px; }
+  a { color: #1e5bff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>年末ビンゴ</h1>
+  <p class="sub">一人1台スマホで開いてね。カードは端末ごとにランダム。</p>
+  <div class="row">
+    <select id="list"></select>
+    <input id="name" placeholder="名前" maxlength="12">
+    <button id="newCard">カードを作り直す</button>
+  </div>
+  <div class="who" id="who"></div>
+  <div id="status"></div>
+  <div id="card"></div>
+  <p class="note" id="note"></p>
+  <p class="note"><a href="./">← 年末ゲーム集にもどる</a></p>
+</main>
+<script src="lists.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } },
+  };
+  const LINES = [];
+  for (let r = 0; r < 5; r++) LINES.push([0, 1, 2, 3, 4].map((c) => r * 5 + c));
+  for (let c = 0; c < 5; c++) LINES.push([0, 1, 2, 3, 4].map((r) => r * 5 + c));
+  LINES.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+
+  Object.entries(window.LISTS).forEach(([k, v]) => {
+    const o = document.createElement('option'); o.value = k; o.textContent = v.title; $('list').appendChild(o);
+  });
+  const params = new URLSearchParams(location.search);
+  let key = params.get('list') && window.LISTS[params.get('list')] ? params.get('list') : store.get('bingo.list', 'kohaku');
+  $('list').value = key;
+  $('name').value = store.get('bingo.name', '');
+
+  function newCard() {
+    const words = [...window.LISTS[key].words];
+    for (let i = words.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [words[i], words[j]] = [words[j], words[i]]; }
+    const cells = words.slice(0, 24);
+    cells.splice(12, 0, 'FREE');
+    const st = { cells, on: cells.map((w, i) => i === 12) };
+    store.set('bingo.card.' + key, st);
+    return st;
+  }
+  function load() {
+    let st = store.get('bingo.card.' + key, null);
+    if (!st || !st.cells || st.cells.length !== 25 || st.cells.some((w, i) => i !== 12 && !window.LISTS[key].words.includes(w))) st = newCard();
+    return st;
+  }
+  let st = load();
+
+  function render() {
+    const card = $('card'); card.innerHTML = '';
+    const winLines = LINES.filter((l) => l.every((i) => st.on[i]));
+    const reach = LINES.filter((l) => l.filter((i) => st.on[i]).length === 4).length;
+    const winCells = new Set(winLines.flat());
+    st.cells.forEach((w, i) => {
+      const d = document.createElement('div');
+      d.className = 'cell' + (st.on[i] ? ' on' : '') + (i === 12 ? ' free' : '') + (winCells.has(i) ? ' win' : '');
+      d.textContent = w;
+      const len = [...w].length;
+      d.style.fontSize = len <= 4 ? 'clamp(13px,4.6vw,22px)' : len <= 8 ? 'clamp(11px,3.4vw,17px)' : 'clamp(9px,2.6vw,14px)';
+      if (i !== 12) d.addEventListener('click', () => { st.on[i] = !st.on[i]; store.set('bingo.card.' + key, st); render(); });
+      card.appendChild(d);
+    });
+    const s = $('status');
+    if (winLines.length) { s.textContent = `🎉 ビンゴ！（${winLines.length}列）`; s.className = 'bingo'; }
+    else if (reach) { s.textContent = `リーチ！（${reach}か所）`; s.className = ''; }
+    else { s.textContent = ''; s.className = ''; }
+    $('note').textContent = window.LISTS[key].note;
+    $('who').textContent = $('name').value ? `${$('name').value} のカード` : '';
+  }
+  $('list').addEventListener('change', (e) => { key = e.target.value; store.set('bingo.list', key); st = load(); render(); });
+  $('newCard').addEventListener('click', () => { if (confirm('今のカードを捨てて、新しいカードにしますか？')) { st = newCard(); render(); } });
+  $('name').addEventListener('input', () => { store.set('bingo.name', $('name').value); render(); });
+  render();
+})();
+</script>
+</body>
+</html>

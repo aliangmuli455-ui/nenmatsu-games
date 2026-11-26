@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ワードウルフ</title>
+<style>
+  :root { --red: #e60012; --line: #e3e3e3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: #111;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
+    -webkit-tap-highlight-color: transparent; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 16px 48px; text-align: center; }
+  h1 { font-size: 24px; margin: 8px 0; }
+  p { line-height: 1.7; }
+  .muted { color: #777; font-size: 13px; }
+  label { display: block; margin: 10px 0; font-weight: 700; }
+  input, select, button { font: inherit; font-size: 18px; padding: 8px 12px; border: 1px solid #ccc; border-radius: 10px; background: #fafafa; }
+  input[type=number] { width: 5em; text-align: center; }
+  .big { width: 100%; padding: 16px; font-size: 22px; font-weight: 800; border: none; border-radius: 14px; background: var(--red); color: #fff; margin-top: 12px; }
+  .sub { background: #333; }
+  .card { border: 2px solid var(--line); border-radius: 18px; padding: 28px 16px; margin: 18px 0; min-height: 180px; display: flex; flex-direction: column; justify-content: center; }
+  .word { font-size: 44px; font-weight: 800; margin: 10px 0; word-break: break-all; }
+  .who { font-size: 22px; font-weight: 800; }
+  #timer { font-size: 64px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+  a { color: #1e5bff; }
+  .ans { font-size: 20px; line-height: 1.8; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ワードウルフ（スマホ回し版）</h1>
+
+  <section id="setup">
+    <p>1台のスマホをみんなで回して、自分のお題だけをこっそり見るタイプです。<br>1人（または2人）だけ違うお題＝ウルフ。話し合いでウルフを当てよう！</p>
+    <label>人数 <input id="n" type="number" min="3" max="12" value="4"></label>
+    <label>ウルフの人数 <select id="w"><option>1</option><option>2</option></select></label>
+    <label>話し合いの時間 <select id="t"><option value="120">2分</option><option value="180" selected>3分</option><option value="300">5分</option></select></label>
+    <label>名前（任意・カンマ区切り）<br><input id="names" placeholder="例：たろう,はなこ,じろう,さくら" style="width:100%"></label>
+    <button class="big" id="start">はじめる</button>
+    <p class="muted">お題は年末・ネット・食べ物などから毎回ランダムに選ばれます。</p>
+  </section>
+
+  <section id="deal" hidden>
+    <div class="card">
+      <div class="who" id="dealWho"></div>
+      <div id="dealHidden"><p>この人だけが画面を見てね</p><button class="big" id="show">お題を見る</button></div>
+      <div id="dealShown" hidden><p class="muted">あなたのお題は</p><div class="word" id="word"></div><p class="muted">覚えたら隠して次の人へ</p><button class="big sub" id="hide">隠して次の人へ</button></div>
+    </div>
+  </section>
+
+  <section id="talk" hidden>
+    <p>全員お題を見ました。話し合いスタート！<br><span class="muted">お題そのものは言わないでね</span></p>
+    <div id="timer"></div>
+    <button class="big" id="reveal">答え合わせ</button>
+  </section>
+
+  <section id="result" hidden>
+    <div class="card"><div class="ans" id="ans"></div></div>
+    <button class="big" id="again">もう一回（同じ人数で）</button>
+    <button class="big sub" id="back">設定にもどる</button>
+  </section>
+  <p class="muted"><a href="./">← 年末ゲーム集にもどる</a></p>
+</main>
+<script src="lists.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => ['setup', 'deal', 'talk', 'result'].forEach((s) => { $(s).hidden = s !== id; });
+  let game = null, timer = null;
+
+  function start() {
+    const n = Math.max(3, Math.min(12, Number($('n').value) || 4));
+    const w = Math.min(Number($('w').value) || 1, n - 2);
+    const names = $('names').value.split(/[,、，]/).map((s) => s.trim()).filter(Boolean);
+    const pair = window.WOLF_PAIRS[Math.floor(Math.random() * window.WOLF_PAIRS.length)];
+    const flip = Math.random() < 0.5;
+    const major = flip ? pair[1] : pair[0], minor = flip ? pair[0] : pair[1];
+    const idx = [...Array(n).keys()];
+    for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    const wolves = new Set(idx.slice(0, w));
+    game = { n, players: [...Array(n).keys()].map((i) => ({ name: names[i] || `${i + 1}人目`, word: wolves.has(i) ? minor : major, wolf: wolves.has(i) })), i: 0, major, minor };
+    deal();
+  }
+  function deal() {
+    show('deal');
+    const p = game.players[game.i];
+    $('dealWho').textContent = `${p.name}（${game.i + 1}/${game.n}）`;
+    $('dealHidden').hidden = false; $('dealShown').hidden = true;
+  }
+  $('show').addEventListener('click', () => { $('word').textContent = game.players[game.i].word; $('dealHidden').hidden = true; $('dealShown').hidden = false; });
+  $('hide').addEventListener('click', () => {
+    game.i++;
+    if (game.i < game.n) { deal(); return; }
+    show('talk');
+    let left = Number($('t').value) || 180;
+    const tick = () => { $('timer').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (left-- <= 0) { clearInterval(timer); $('timer').textContent = '時間切れ！投票タイム'; } };
+    clearInterval(timer); tick(); timer = setInterval(tick, 1000);
+  });
+  $('reveal').addEventListener('click', () => {
+    clearInterval(timer);
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const wolves = game.players.filter((p) => p.wolf).map((p) => esc(p.name)).join('、');
+    $('ans').innerHTML = `ウルフは <b style="color:#e60012">${wolves}</b><br>みんなのお題：<b>${esc(game.major)}</b><br>ウルフのお題：<b>${esc(game.minor)}</b>`;
+    show('result');
+  });
+  $('start').addEventListener('click', start);
+  $('again').addEventListener('click', start);
+  $('back').addEventListener('click', () => show('setup'));
+})();
+</script>
+</body>
+</html>
